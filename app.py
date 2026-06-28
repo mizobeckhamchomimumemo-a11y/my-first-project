@@ -56,14 +56,14 @@ def build_chart(df: pd.DataFrame) -> go.Figure:
         rows=3, cols=1, shared_xaxes=True,
         vertical_spacing=0.03,
         row_heights=[0.55, 0.2, 0.25],
-        subplot_titles=("USD/JPY", "RSI", "MACD"),
+        subplot_titles=("ドル円", "RSI（相対力指数）", "MACD"),
     )
     fig.add_trace(go.Candlestick(
         x=df.index, open=df["Open"], high=df["High"],
-        low=df["Low"], close=df["Close"], name="USD/JPY",
+        low=df["Low"], close=df["Close"], name="ドル円",
     ), row=1, col=1)
-    fig.add_trace(go.Scatter(x=df.index, y=df["SMA20"], name="SMA20", line=dict(width=1)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=df.index, y=df["SMA50"], name="SMA50", line=dict(width=1)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=df.index, y=df["SMA20"], name="短期移動平均(20)", line=dict(width=1)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=df.index, y=df["SMA50"], name="長期移動平均(50)", line=dict(width=1)), row=1, col=1)
 
     buys = df[df["Buy"]]
     sells = df[df["Sell"]]
@@ -81,9 +81,9 @@ def build_chart(df: pd.DataFrame) -> go.Figure:
     fig.add_hline(y=30, line_dash="dash", line_color="green", row=2, col=1)
 
     colors = ["green" if v >= 0 else "red" for v in df["MACD_Hist"].fillna(0)]
-    fig.add_trace(go.Bar(x=df.index, y=df["MACD_Hist"], name="MACD Hist", marker_color=colors), row=3, col=1)
-    fig.add_trace(go.Scatter(x=df.index, y=df["MACD"], name="MACD", line=dict(width=1)), row=3, col=1)
-    fig.add_trace(go.Scatter(x=df.index, y=df["MACD_Signal"], name="Signal", line=dict(width=1, dash="dash")), row=3, col=1)
+    fig.add_trace(go.Bar(x=df.index, y=df["MACD_Hist"], name="MACDヒストグラム", marker_color=colors), row=3, col=1)
+    fig.add_trace(go.Scatter(x=df.index, y=df["MACD"], name="MACD線", line=dict(width=1)), row=3, col=1)
+    fig.add_trace(go.Scatter(x=df.index, y=df["MACD_Signal"], name="シグナル線", line=dict(width=1, dash="dash")), row=3, col=1)
 
     fig.update_layout(height=800, xaxis_rangeslider_visible=False, template="plotly_dark")
     return fig
@@ -133,8 +133,12 @@ def fetch_news() -> list[dict]:
 
 # --- Sidebar ---
 st.sidebar.header("設定")
-period = st.sidebar.selectbox("表示期間", ["1mo", "3mo", "6mo", "1y", "2y", "5y"], index=2)
-interval = st.sidebar.selectbox("足", ["1d", "1h", "5m"], index=0)
+PERIOD_OPTIONS = {"1ヶ月": "1mo", "3ヶ月": "3mo", "6ヶ月": "6mo", "1年": "1y", "2年": "2y", "5年": "5y"}
+INTERVAL_OPTIONS = {"日足": "1d", "1時間足": "1h", "5分足": "5m"}
+period_label = st.sidebar.selectbox("表示期間", list(PERIOD_OPTIONS.keys()), index=2)
+interval_label = st.sidebar.selectbox("足の種類", list(INTERVAL_OPTIONS.keys()), index=0)
+period = PERIOD_OPTIONS[period_label]
+interval = INTERVAL_OPTIONS[interval_label]
 notify_enabled = st.sidebar.checkbox("デスクトップ通知を有効化", value=False)
 
 # --- Main ---
@@ -150,8 +154,8 @@ prev = df["Close"].iloc[-2]
 change = latest - prev
 col1.metric("現在値", f"¥{latest:.3f}", f"{change:+.3f}")
 col2.metric("RSI(14)", f"{df['RSI'].iloc[-1]:.1f}")
-col3.metric("SMA20", f"{df['SMA20'].iloc[-1]:.3f}")
-col4.metric("SMA50", f"{df['SMA50'].iloc[-1]:.3f}")
+col3.metric("短期移動平均(20)", f"{df['SMA20'].iloc[-1]:.3f}")
+col4.metric("長期移動平均(50)", f"{df['SMA50'].iloc[-1]:.3f}")
 
 latest_signal = "—"
 if df["Buy"].iloc[-1]:
@@ -170,8 +174,9 @@ st.plotly_chart(build_chart(df), use_container_width=True)
 st.header("📊 バックテスト")
 bt_col1, bt_col2 = st.columns(2)
 with bt_col1:
-    bt_period = st.selectbox("バックテスト期間", ["3mo", "6mo", "1y", "2y", "5y"], index=2, key="bt")
-bt_df = fetch_data(period=bt_period, interval="1d")
+    BT_PERIOD_OPTIONS = {"3ヶ月": "3mo", "6ヶ月": "6mo", "1年": "1y", "2年": "2y", "5年": "5y"}
+    bt_period_label = st.selectbox("バックテスト期間", list(BT_PERIOD_OPTIONS.keys()), index=2, key="bt")
+bt_df = fetch_data(period=BT_PERIOD_OPTIONS[bt_period_label], interval="1d")
 trades = run_backtest(bt_df)
 
 if trades.empty:
